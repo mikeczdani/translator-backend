@@ -13,7 +13,7 @@ load_dotenv()
 app = FastAPI()
 
 origins = [
-    "http://localhost:5173",
+    "http://localhost:3000",
 ]
 
 app.add_middleware(
@@ -31,7 +31,7 @@ try:
     translator_endpoint = os.getenv("AZURE_TRANSLATOR_ENDPOINT")
 
     if not all([storage_connection_string, translator_key, translator_region, translator_endpoint]):
-        raise ValueError("Egy vagy több Azure környezeti változó hiányzik (ENDPOINT is kell).")
+        raise ValueError("One or more Azure environment variables are missing (ENDPOINT is also required).")
 
     blob_service_client = BlobServiceClient.from_connection_string(storage_connection_string)
     
@@ -45,7 +45,7 @@ try:
     STORAGE_CONTAINER_NAME = "translated-files"
 
 except Exception as e:
-    print(f"Hiba az Azure kliensek inicializálásakor: {e}")
+    print(f"Error initializing Azure clients: {e}")
     blob_service_client = None
     translator_client = None
 
@@ -63,33 +63,33 @@ async def translate_and_upload(
     description: str = Form(""),
 ):
     if not blob_service_client or not translator_client:
-        print("HIBA: Azure szolgáltatások nincsenek konfigurálva.")
-        raise HTTPException(status_code=500, detail="Azure szolgáltatások nincsenek konfigurálva.")
+        print("ERROR: Azure services are not configured.")
+        raise HTTPException(status_code=500, detail="Azure services are not configured.")
 
     try:
         source_content_bytes = await file.read()
         source_content = source_content_bytes.decode('utf-8')
     except Exception as e:
-        print(f"HIBA a fájl olvasásakor: {e}")
-        raise HTTPException(status_code=400, detail=f"Nem sikerült beolvasni a fájlt: {e}")
+        print(f"ERROR reading file: {e}")
+        raise HTTPException(status_code=400, detail=f"Failed to read the file: {e}")
 
     try:
         response = translator_client.translate(
             body=[{"text": source_content}],
             to_language=[targetLanguage]
         )
-        
+
         if not response or not response[0].translations:
-            raise Exception("A fordítási szolgáltatás nem adott vissza eredményt.")
-            
+            raise Exception("The translation service did not return a result.")
+
         translated_text = response[0].translations[0].text
         
     except HttpResponseError as e:
-        print(f"HIBA (Azure Translator): {e}")
-        raise HTTPException(status_code=500, detail=f"Azure Translator hiba: {e.message}")
+        print(f"ERROR (Azure Translator): {e}")
+        raise HTTPException(status_code=500, detail=f"Azure Translator error: {e.message}")
     except Exception as e:
-        print(f"HIBA (Fordítás): {e}")
-        raise HTTPException(status_code=500, detail=f"Fordítási hiba: {str(e)}")
+        print(f"ERROR (Translation): {e}")
+        raise HTTPException(status_code=500, detail=f"Translation error: {str(e)}")
 
     try:
         unique_filename = f"{fileName}_{targetLanguage.lower()}_{uuid.uuid4().hex[:6]}.txt"
@@ -113,11 +113,11 @@ async def translate_and_upload(
         blob_url = blob_client.url
 
     except Exception as e:
-        print(f"HIBA (Blob Storage feltöltés): {e}")
-        raise HTTPException(status_code=500, detail=f"Azure Blob Storage feltöltési hiba: {str(e)}")
+        print(f"ERROR (Blob Storage upload): {e}")
+        raise HTTPException(status_code=500, detail=f"Azure Blob Storage upload error: {str(e)}")
 
     return {
-        "message": "Fájl sikeresen lefordítva és feltöltve.",
+        "message": "File successfully translated and uploaded.",
         "fileName": unique_filename,
         "url": blob_url,
         "targetLanguage": targetLanguage,
@@ -128,9 +128,9 @@ async def translate_and_upload(
 @app.get("/api/get-translated-files")
 async def get_translated_files():
     if not blob_service_client:
-        print("HIBA: Azure Storage nincs konfigurálva.")
-        raise HTTPException(status_code=500, detail="Azure Storage nincs konfigurálva.")
-        
+        print("ERROR: Azure Storage is not configured.")
+        raise HTTPException(status_code=500, detail="Azure Storage is not configured.")
+
     file_list = []
     try:
         container_client = blob_service_client.get_container_client(STORAGE_CONTAINER_NAME)
@@ -146,7 +146,7 @@ async def get_translated_files():
             })
             
     except Exception as e:
-        print(f"HIBA (Fájlok listázása): {e}")
-        raise HTTPException(status_code=500, detail=f"Hiba a fájlok listázásakor: {str(e)}")
-        
+        print(f"ERROR (Listing files): {e}")
+        raise HTTPException(status_code=500, detail=f"Error listing files: {str(e)}")
+
     return file_list
